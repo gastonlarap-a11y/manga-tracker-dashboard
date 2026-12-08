@@ -9,13 +9,8 @@
       "Bash(bun run typecheck:*)",
       "Bash(bun run build:*)"
     ],
-    "ask": [
-      "Bash(bun run deploy:*)"
-    ],
-    "deny": [
-      "Read(**/.env)",
-      "Read(**/.env.*)"
-    ]
+    "ask": ["Bash(bun run deploy:*)"],
+    "deny": ["Read(**/.env)", "Read(**/.env.*)"]
   },
   "hooks": {
     "PostToolUse": [
