@@ -1,7 +1,4 @@
 {
-  "enabledPlugins": {
-    "ux@dev-plugins": true
-  },
   "permissions": {
     "allow": [
       "Bash(bun install:*)",
@@ -12,8 +9,13 @@
       "Bash(bun run typecheck:*)",
       "Bash(bun run build:*)"
     ],
-    "ask": ["Bash(bun run deploy:*)", "Bash(git push:*)"],
-    "deny": ["Read(**/.env)", "Read(**/.env.*)"]
+    "ask": [
+      "Bash(bun run deploy:*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)"
+    ]
   },
   "hooks": {
     "PostToolUse": [
