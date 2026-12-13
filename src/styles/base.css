@@ -137,6 +137,11 @@ button svg,
   flex: none;
 }
 
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 button:hover:not(:disabled),
 .button:hover {
   background: color-mix(in oklab, var(--btn-bg), var(--text) 8%);
@@ -146,11 +151,6 @@ button:hover:not(:disabled),
 button:active:not(:disabled),
 .button:active {
   transform: scale(0.97);
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .primary {
@@ -270,13 +270,6 @@ input::placeholder {
   color: var(--text-3);
 }
 
-input:focus-visible,
-select:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 /* The native arrow ignores the theme; this chevron is drawn in its colours. */
 select {
   appearance: none;
@@ -290,6 +283,66 @@ select {
   background-size: 5px 5px;
   background-repeat: no-repeat;
   cursor: pointer;
+}
+
+input:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Where a select can be styled whole (Chrome 135, Safari 27), its list is
+   drawn in the page's colours too, not the system's: the closed control keeps
+   the look above, its own arrow replaces the drawn one, and the list is a
+   solid surface — it opens over the toolbar's glass, and glass never stacks
+   on glass. Elsewhere the native list stays, which is complete on its own. */
+@supports (appearance: base-select) {
+  select {
+    appearance: base-select;
+    padding-right: 10px;
+    background-image: none;
+  }
+
+  select::picker-icon {
+    color: var(--text-3);
+    transition: rotate var(--dur-fast) var(--ease-out);
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    appearance: base-select;
+    margin-block: 6px;
+    padding: 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
+    color: var(--text);
+    box-shadow: var(--shadow-md);
+  }
+
+  option {
+    padding: 6px 10px;
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+  }
+
+  option:hover,
+  option:focus-visible {
+    outline: none;
+    background: var(--accent-soft);
+  }
+
+  option:checked {
+    font-weight: 600;
+  }
+
+  option::checkmark {
+    color: var(--accent);
+  }
 }
 
 /* ---- chips, pills, badges ---- */
@@ -541,6 +594,7 @@ button.chip.selectable.active {
   background: var(--surface-2);
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: it sets the button's variables and size, none of the properties the generic button:hover above sets. */
 .segmented button {
   --btn-bg: transparent;
   --btn-line: transparent;
@@ -702,11 +756,6 @@ button.chip.selectable.active {
 ::view-transition-group(manga-cover) {
   animation-duration: var(--dur-slow);
   animation-timing-function: var(--ease-out);
-}
-
-/* Set on the clicked cover only (components/coverTransition.ts). */
-.vt-cover {
-  view-transition-name: manga-cover;
 }
 
 /* Reduced motion without !important: every transition reads its duration

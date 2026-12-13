@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import type { CalibrationDto, ExtensionSettingsDto } from "../api/types";
 import { extensionKnowledgeAtom, extensionSettingsAtom } from "../state/atoms";
+import { SiteMovesTile } from "./extension/SiteMovesTile";
 
 // Theme ids as the backend names them, as a person would read them.
 const THEME_NAMES: Record<string, string> = {
@@ -50,6 +51,13 @@ export function ExtensionView() {
           }
         >
           <Knowledge />
+        </Suspense>
+        <Suspense
+          fallback={
+            <div className="tile skeleton skeleton-block" aria-hidden="true" />
+          }
+        >
+          <SiteMovesTile />
         </Suspense>
       </div>
     </section>

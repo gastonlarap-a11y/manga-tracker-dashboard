@@ -85,7 +85,6 @@
   aspect-ratio: 2 / 3;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
-  view-transition-name: manga-cover;
 }
 
 .detail-side .button.primary {
@@ -220,6 +219,26 @@
   min-height: 28px;
   border-radius: var(--radius-pill);
   font-size: 0.8rem;
+}
+
+/* The tag and the new name grow with what is typed (Chrome 123, Safari 26.2,
+   Firefox 152): a long title is seen whole while it is fixed. Elsewhere the
+   fields keep their width. */
+@supports (field-sizing: content) {
+  .tag-input,
+  .rename input {
+    field-sizing: content;
+    max-inline-size: 100%;
+  }
+
+  .tag-input {
+    width: auto;
+    min-inline-size: 150px;
+  }
+
+  .rename input {
+    min-inline-size: 16ch;
+  }
 }
 
 /* ---- merged titles ---- */
@@ -456,6 +475,151 @@
   margin: 0;
 }
 
+/* The technical details fade in where the browser exposes the part a
+   <details> shows (Chrome 131, Safari 18.4, Firefox 143), and also unfold
+   where a height can move to "auto" (Chrome). Elsewhere they just open. */
+.technical::details-content {
+  opacity: 0;
+  transition:
+    opacity var(--dur) var(--ease-out),
+    content-visibility var(--dur) allow-discrete;
+}
+
+.technical[open]::details-content {
+  opacity: 1;
+}
+
+@supports (interpolate-size: allow-keywords) {
+  .technical {
+    interpolate-size: allow-keywords;
+  }
+
+  .technical::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out),
+      content-visibility var(--dur) allow-discrete;
+  }
+
+  .technical[open]::details-content {
+    block-size: auto;
+  }
+}
+
 .detail-loading .detail-main {
   gap: 16px;
+}
+
+/* ---- where to read it ---- */
+
+.reading-sources {
+  display: grid;
+  gap: 12px;
+  padding: clamp(16px, 1.6vw, 22px);
+}
+
+.source-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.source-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.source-list a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.source-domain {
+  font-weight: 560;
+}
+
+.source-list a:hover .source-domain {
+  text-decoration: underline;
+}
+
+.source-list a svg {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  color: var(--text-3);
+}
+
+.source-chapter {
+  color: var(--text-2);
+}
+
+.hand-set {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--text-2);
+}
+
+.resume-form form,
+.link-search-head form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-form input {
+  flex: 1 1 260px;
+}
+
+.link-search {
+  display: grid;
+  gap: 10px;
+}
+
+.link-search-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.link-search-head label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.link-search fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.link-found {
+  display: grid;
+  gap: 8px;
+}
+
+.link-found > a {
+  overflow-wrap: anywhere;
+}
+
+.link-found .checks {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
 }

@@ -101,12 +101,30 @@ export interface LibrarySummaryDto {
   tags: string[];
 }
 
+// The latest chapter read on one site.
+export interface SeriesSourceDto {
+  // The site as it was read, even when it has moved since.
+  domain: string;
+  // That chapter's link, on the host the site moved to if it moved.
+  url: string;
+  chapterLabel: string;
+  chapterNumber: number | null;
+  readAt: string;
+}
+
 export interface MangaHistoryDto {
   manga: MangaDto;
   // The mangas merged into this one. Empty for an untouched card; each can be
   // detached again from the detail view.
   aliases: MangaDto[];
+  // Links served on the host their site moved to; sourceDomain stays the one
+  // read on.
   events: HistoryEventDto[];
+  // Where to resume: a link set by hand while it is newer than the latest
+  // reading, that reading's link otherwise. Null for a card never read.
+  resume: { url: string; setByHand: boolean } | null;
+  // Every site the series was read on, the most recently read first.
+  sources: SeriesSourceDto[];
 }
 
 // GET /api/library/activity: distinct chapters read per calendar day of the
@@ -129,6 +147,10 @@ export interface UpdateMangaBody {
   tags?: string[];
   // string = set a manual cover; null = clear it (next reading may refill)
   coverUrl?: string | null;
+  // string = resume here (http/https), for a last chapter whose link stopped
+  // working; null = back to the latest reading's link. The next reading
+  // replaces it anyway. Local to the machine, never synced.
+  resumeUrl?: string | null;
 }
 
 export interface DuplicatePairDto {
@@ -220,3 +242,59 @@ export interface SiteRuleDto {
 export interface ErrorResponse {
   error: string;
 }
+
+// GET /api/site-moves: the sites read on, the moves decided, and the hosts
+// that look like they moved (never applied until confirmed). Local to the
+// machine, never synced.
+export interface ReadingSiteDto {
+  host: string;
+  series: number;
+  lastReadAt: string;
+  // Where its links are served now; null while it has not moved.
+  movedTo: string | null;
+}
+
+export interface SiteMoveDecisionDto {
+  fromHost: string;
+  // Null: the person said this host did not move.
+  toHost: string | null;
+  decidedAt: string;
+}
+
+export interface SiteMoveSuggestionDto {
+  fromHost: string;
+  toHost: string;
+  // Series read on fromHost and later picked up on toHost.
+  series: number;
+}
+
+export interface SiteMovesDto {
+  sites: ReadingSiteDto[];
+  decisions: SiteMoveDecisionDto[];
+  suggestions: SiteMoveSuggestionDto[];
+}
+
+// The AI agents installed on the API's machine that can look a chapter up.
+export type AgentName = "claude" | "codex";
+
+// same-site: the site's current address for the chapter; any-site: the same
+// chapter on another site.
+export type ResolveScope = "same-site" | "any-site";
+
+// POST /api/mangas/:id/resolve-link. Nothing is stored: "found" is offered to
+// the person, "rejected" is a page the agent proposed that does not open.
+export type ResolveOutcomeDto =
+  | {
+      status: "found";
+      url: string;
+      chapterLabel: string | null;
+      note: string;
+      checks: {
+        // blocked: the site refuses servers, so the page could not be read.
+        reachable: "ok" | "blocked";
+        series: boolean;
+        chapter: boolean;
+      };
+    }
+  | { status: "not-found"; note: string }
+  | { status: "rejected"; url: string; reason: string; note: string };

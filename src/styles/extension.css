@@ -22,7 +22,8 @@
 
 /* Each block's padding is its own, as every other page's tiles do. */
 .reading-settings,
-.knowledge {
+.knowledge,
+.site-moves {
   display: grid;
   align-content: start;
   gap: 18px;
@@ -176,4 +177,77 @@
 
 .knowledge-row .tile-note {
   margin: 0;
+}
+
+/* ---- sites and their moves ---- */
+
+/* Below both columns: as wide as the page, a list that can grow. */
+.site-moves {
+  grid-column: 1 / -1;
+}
+
+.move-suggestions,
+.site-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move-suggestions li {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+}
+
+.move-suggestions p {
+  margin: 0;
+}
+
+.site-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.site-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.site-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.site-host {
+  font-weight: 560;
+}
+
+.site-moved {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+}
+
+.site-moved svg {
+  width: 14px;
+  height: 14px;
+}
+
+.move-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

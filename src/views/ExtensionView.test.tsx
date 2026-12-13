@@ -29,6 +29,11 @@ function serve(settings: ExtensionSettingsDto = OFF): void {
       }
       return Promise.resolve(jsonResponse(stored));
     }
+    if (path === "/api/site-moves") {
+      return Promise.resolve(
+        jsonResponse({ sites: [], decisions: [], suggestions: [] }),
+      );
+    }
     if (path === "/api/adapters") {
       return Promise.resolve(
         jsonResponse(

@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from "jotai";
 import { unwrap } from "jotai/utils";
 import { Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { STATUS_NAMES, STATUSES } from "../../components/statusNames";
 import {
   domainFilterAtom,
@@ -43,6 +43,25 @@ const SORTS: Record<LibrarySort, string> = {
 // summary loads, and the previous ones while it reloads.
 const summaryAtom = unwrap(librarySummaryAtom, (previous) => previous ?? null);
 
+// What the shortcut is called on this keyboard. Either modifier works on any.
+const SEARCH_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent)
+  ? "⌘K"
+  : "Ctrl K";
+
+/**
+ * ⌘K or Ctrl+K, the shortcut search fields go by. Not a single key such as
+ * "/": WCAG 2.1.4 asks a one-character shortcut to be switchable off, and a
+ * modified one cannot be typed by accident.
+ */
+function isSearchShortcut(event: KeyboardEvent): boolean {
+  return (
+    event.key.toLowerCase() === "k" &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey
+  );
+}
+
 function isSort(value: string): value is LibrarySort {
   return Object.hasOwn(SORTS, value);
 }
@@ -62,6 +81,22 @@ export function LibraryToolbar() {
   const domainOptions = summary?.ok ? summary.data.domains : [];
   const tagOptions = summary?.ok ? summary.data.tags : [];
   const counts = summary?.ok ? summary.data.counts : null;
+
+  // Listening only while the library is on screen: hidden behind another page
+  // (<Activity> in Layout), its effects are torn down with it.
+  const searchField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if (!isSearchShortcut(event) || searchField.current === null) {
+        return;
+      }
+      event.preventDefault();
+      searchField.current.focus();
+      searchField.current.select();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // What is typed shows at once; the grid follows once the typing pauses.
   const [typed, setTyped] = useState(search);
@@ -87,12 +122,15 @@ export function LibraryToolbar() {
         <label className="search">
           <Search aria-hidden="true" />
           <input
+            ref={searchField}
             type="search"
             placeholder="Buscar manga…"
             aria-label="Buscar"
+            aria-keyshortcuts="Meta+K Control+K"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
           />
+          <kbd className="search-key">{SEARCH_KEY}</kbd>
         </label>
         <div className="segmented">
           {STATUS_TABS.map((tab) => (

@@ -257,9 +257,7 @@ function EmptyList({
 }
 
 type RowState =
-  | { kind: "idle" }
-  | { kind: "working" }
-  | { kind: "error"; error: string };
+  { kind: "idle" } | { kind: "working" } | { kind: "error"; error: string };
 
 /** The site a URL is on, or null for one that does not parse. */
 function siteOf(url: string | null): string | null {

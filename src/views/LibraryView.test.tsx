@@ -120,7 +120,14 @@ describe("LibraryView", () => {
 
   it("links the series gone quiet to Seguimiento", async () => {
     serve([
-      reading,
+      // Read yesterday, relative to the clock like the quiet one below: the
+      // fixture's fixed date falls out of the window as the calendar moves.
+      libraryEntry({
+        lastActivity: {
+          readAt: new Date(Date.now() - 86_400_000).toISOString(),
+          chapterLabel: "Cap. 1100",
+        },
+      }),
       libraryEntry({
         id: "m3",
         canonicalName: "Olvidada",
@@ -167,6 +174,24 @@ describe("LibraryView", () => {
     expect(searches.map((url) => url.searchParams.get("q"))).toEqual([
       "invocacion",
     ]);
+  });
+
+  it("focuses the search on ⌘K or Ctrl+K, and says so", async () => {
+    await renderWithProviders(<LibraryView />);
+    await grid();
+    const search = screen.getByLabelText("Buscar");
+    expect(search.getAttribute("aria-keyshortcuts")).toBe("Meta+K Control+K");
+
+    // A plain "k" is typing, not the shortcut.
+    fireEvent.keyDown(window, { key: "k" });
+    expect(document.activeElement).not.toBe(search);
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(document.activeElement).toBe(search);
+
+    search.blur();
+    fireEvent.keyDown(window, { key: "K", ctrlKey: true });
+    expect(document.activeElement).toBe(search);
   });
 
   it("says when nothing matches the search", async () => {

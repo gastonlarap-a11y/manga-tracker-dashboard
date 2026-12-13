@@ -3,7 +3,7 @@ import { History, Play } from "lucide-react";
 import { Link } from "react-router";
 import type { LibraryEntryDto } from "../../api/types";
 import { AmbientCover, CoverImage } from "../../components/CoverImage";
-import { markCoverForTransition } from "../../components/coverTransition";
+import { MorphSource, useMarkCover } from "../../components/coverTransition";
 import { relativeDate } from "../../lib/dates";
 import { continueReadingAtom } from "../../state/atoms";
 
@@ -29,6 +29,7 @@ function siteOf(url: string | null): string | null {
  */
 export function ContinueReading() {
   const result = useAtomValue(continueReadingAtom);
+  const markCover = useMarkCover();
   if (!result.ok) {
     return null;
   }
@@ -40,6 +41,7 @@ export function ContinueReading() {
     return null;
   }
   const site = siteOf(current.lastSourceUrl);
+  const heroKey = `hero:${current.id}`;
 
   return (
     // Keyed by the manga: another one read last arrives as a new hero that
@@ -56,30 +58,30 @@ export function ContinueReading() {
         coverUrl={current.coverUrl}
         coverVersion={current.coverVersion}
       />
-      <div className="continue-body" data-cover-root>
+      <div className="continue-body">
         <Link
           to={`/manga/${current.id}`}
           className="continue-cover"
-          viewTransition
-          onClick={markCoverForTransition}
+          onClick={(event) => markCover(event, heroKey)}
           aria-hidden="true"
           tabIndex={-1}
         >
-          <CoverImage
-            mangaId={current.id}
-            name={current.canonicalName}
-            coverUrl={current.coverUrl}
-            coverVersion={current.coverVersion}
-            priority
-          />
+          <MorphSource morphKey={heroKey}>
+            <CoverImage
+              mangaId={current.id}
+              name={current.canonicalName}
+              coverUrl={current.coverUrl}
+              coverVersion={current.coverVersion}
+              priority
+            />
+          </MorphSource>
         </Link>
         <div className="continue-info">
           <p className="eyebrow">Última lectura</p>
           <h2 id="continue-title" className="continue-title">
             <Link
               to={`/manga/${current.id}`}
-              viewTransition
-              onClick={markCoverForTransition}
+              onClick={(event) => markCover(event, heroKey)}
             >
               {current.canonicalName}
             </Link>
@@ -106,8 +108,7 @@ export function ContinueReading() {
             <Link
               className="button tonal"
               to={`/manga/${current.id}`}
-              viewTransition
-              onClick={markCoverForTransition}
+              onClick={(event) => markCover(event, heroKey)}
             >
               <History aria-hidden="true" />
               Ver historial
@@ -121,25 +122,27 @@ export function ContinueReading() {
 }
 
 function Recents({ entries }: { entries: LibraryEntryDto[] }) {
+  const markCover = useMarkCover();
   return (
     <div className="recents">
       <h3 className="recents-title">También en curso</h3>
       <ul className="recents-list">
         {entries.map((entry) => (
-          <li key={entry.id} data-cover-root>
+          <li key={entry.id}>
             <Link
               to={`/manga/${entry.id}`}
               className="recent"
-              viewTransition
-              onClick={markCoverForTransition}
+              onClick={(event) => markCover(event, `recent:${entry.id}`)}
             >
               <span className="recent-media">
-                <CoverImage
-                  mangaId={entry.id}
-                  name={entry.canonicalName}
-                  coverUrl={entry.coverUrl}
-                  coverVersion={entry.coverVersion}
-                />
+                <MorphSource morphKey={`recent:${entry.id}`}>
+                  <CoverImage
+                    mangaId={entry.id}
+                    name={entry.canonicalName}
+                    coverUrl={entry.coverUrl}
+                    coverVersion={entry.coverVersion}
+                  />
+                </MorphSource>
                 {entry.reachedChapter && (
                   <span className="pill on-cover">
                     {entry.reachedChapter.label}

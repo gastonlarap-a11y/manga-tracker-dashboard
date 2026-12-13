@@ -101,9 +101,7 @@ function DuplicatesList() {
 }
 
 type PairState =
-  | { kind: "idle" }
-  | { kind: "working" }
-  | { kind: "error"; error: string };
+  { kind: "idle" } | { kind: "working" } | { kind: "error"; error: string };
 
 function PairRow({
   pair,

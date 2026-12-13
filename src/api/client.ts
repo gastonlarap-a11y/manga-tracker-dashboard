@@ -1,4 +1,5 @@
 import type {
+  AgentName,
   CalibrationDto,
   DismissalDto,
   DuplicatePairDto,
@@ -12,6 +13,10 @@ import type {
   MangaDto,
   MangaHistoryDto,
   MergeResultDto,
+  ResolveOutcomeDto,
+  ResolveScope,
+  SiteMoveDecisionDto,
+  SiteMovesDto,
   SiteRuleDto,
   SyncResultDto,
   SyncStatusDto,
@@ -19,8 +24,7 @@ import type {
 } from "./types";
 
 export type ApiResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; status?: number };
+  { ok: true; data: T } | { ok: false; error: string; status?: number };
 
 // Paths are relative: in production the API serves this app same-origin, in
 // dev the vite proxy forwards /api and /health to localhost:5150.
@@ -238,5 +242,47 @@ export function getCalibrations(): Promise<ApiResult<CalibrationDto[]>> {
 export function removeCalibration(domain: string): Promise<ApiResult<null>> {
   return request(`/api/adapters/${encodeURIComponent(domain)}`, {
     method: "DELETE",
+  });
+}
+
+export function getSiteMoves(): Promise<ApiResult<SiteMovesDto>> {
+  return request("/api/site-moves");
+}
+
+// Records that fromHost moved to toHost (null: it did not), here only. Links
+// read on fromHost are served on toHost from the next read on.
+export function decideSiteMove(
+  fromHost: string,
+  toHost: string | null,
+): Promise<ApiResult<SiteMoveDecisionDto>> {
+  return request(`/api/site-moves/${encodeURIComponent(fromHost)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ toHost }),
+  });
+}
+
+export function undoSiteMove(fromHost: string): Promise<ApiResult<null>> {
+  return request(`/api/site-moves/${encodeURIComponent(fromHost)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getLinkAgents(): Promise<
+  ApiResult<{ agents: { name: AgentName }[] }>
+> {
+  return request("/api/link-resolver/agents");
+}
+
+// Can take a minute or more: the agent searches the web. One at a time (409).
+export function resolveLink(
+  id: string,
+  agent: AgentName,
+  scope: ResolveScope,
+): Promise<ApiResult<ResolveOutcomeDto>> {
+  return request(`/api/mangas/${encodeURIComponent(id)}/resolve-link`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent, scope }),
   });
 }

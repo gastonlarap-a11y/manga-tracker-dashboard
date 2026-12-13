@@ -9,6 +9,7 @@ import {
   getExtensionSettings,
   getLibraryPage,
   getLibrarySummary,
+  getSiteMoves,
   getSiteRules,
   getSyncStatus,
 } from "../api/client";
@@ -160,3 +161,6 @@ export const extensionKnowledgeAtom = atomWithRefresh(async () => {
   ]);
   return { config, rules, calibrations };
 });
+
+/** The sites read on, the moves decided and the ones that look like moves. */
+export const siteMovesAtom = atomWithRefresh(async () => getSiteMoves());
