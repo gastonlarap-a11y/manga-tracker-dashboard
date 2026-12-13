@@ -277,6 +277,30 @@ export interface SiteMovesDto {
 // The AI agents installed on the API's machine that can look a chapter up.
 export type AgentName = "claude" | "codex";
 
+// GET /api/link-resolver/agents. preferred: the agent the settings start a
+// search with, while it is installed.
+export interface LinkAgentsDto {
+  agents: { name: AgentName }[];
+  preferred: AgentName | null;
+}
+
+// The efforts both CLIs take on every model. Null, everywhere below: what the
+// agent's own configuration says.
+export type AgentEffort = "low" | "medium" | "high";
+
+export interface AgentTuningDto {
+  // An alias or a full model id, matching the API's MODEL_PATTERN.
+  model: string | null;
+  effort: AgentEffort | null;
+}
+
+// GET/PUT /api/link-resolver/settings. Local to the API's machine.
+export interface LinkResolverSettingsDto {
+  agent: AgentName | null;
+  claude: AgentTuningDto;
+  codex: AgentTuningDto;
+}
+
 // same-site: the site's current address for the chapter; any-site: the same
 // chapter on another site.
 export type ResolveScope = "same-site" | "any-site";

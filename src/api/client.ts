@@ -10,6 +10,8 @@ import type {
   LibraryPageDto,
   LibraryPageQuery,
   LibrarySummaryDto,
+  LinkAgentsDto,
+  LinkResolverSettingsDto,
   MangaDto,
   MangaHistoryDto,
   MergeResultDto,
@@ -268,10 +270,24 @@ export function undoSiteMove(fromHost: string): Promise<ApiResult<null>> {
   });
 }
 
-export function getLinkAgents(): Promise<
-  ApiResult<{ agents: { name: AgentName }[] }>
-> {
+export function getLinkAgents(): Promise<ApiResult<LinkAgentsDto>> {
   return request("/api/link-resolver/agents");
+}
+
+export function getLinkResolverSettings(): Promise<
+  ApiResult<LinkResolverSettingsDto>
+> {
+  return request("/api/link-resolver/settings");
+}
+
+export function saveLinkResolverSettings(
+  settings: LinkResolverSettingsDto,
+): Promise<ApiResult<LinkResolverSettingsDto>> {
+  return request("/api/link-resolver/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
 }
 
 // Can take a minute or more: the agent searches the web. One at a time (409).
