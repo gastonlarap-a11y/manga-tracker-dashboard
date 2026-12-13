@@ -46,7 +46,8 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
 - `src/lib/embed.ts` — the bridge for when the desktop app shows this page in a frame:
   after the app's greeting, external links are posted up instead of opened (Wails
   implements no new-window handler), the greeting is answered with `embed-ready`, and an
-  `embedStore` tells components whether they are embedded (the settings button) and whether
+  `embedStore` tells components whether they are embedded (the settings button, only when the
+  greeting's `features` lists `settings` — an older app keeps its own gear) and whether
   the window is translucent. Inert in a normal tab. Not an access check.
 - `src/lib/activity.ts` — the activity panel as plain values (heatmap squares, last seven
   days against the seven before, streak), from `GET /api/library/activity`; "today" is the

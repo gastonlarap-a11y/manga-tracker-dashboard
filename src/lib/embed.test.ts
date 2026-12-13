@@ -152,12 +152,23 @@ describe("installEmbedLinkBridge", () => {
 
   it("answers every greeting with what it can ask the app for", () => {
     const { posted, greet } = embedded();
-    greet();
-    greet();
+    greet({ features: ["settings"] });
+    greet({ features: ["settings"] });
 
     expect(posted).toEqual([
       { type: "manga-tracker:embed-ready", features: ["settings"] },
       { type: "manga-tracker:embed-ready", features: ["settings"] },
+    ]);
+  });
+
+  it("claims no settings button from an app that did not offer to open them", () => {
+    // An app before 0.1.27 sends no features; the one before October did not
+    // even read the answer. Either way it shows its own gear.
+    const { posted, greet } = embedded();
+    greet();
+
+    expect(posted).toEqual([
+      { type: "manga-tracker:embed-ready", features: [] },
     ]);
   });
 });
@@ -182,6 +193,7 @@ describe("the embed store", () => {
     expect(store.getSnapshot()).toEqual({
       kind: "embedded",
       translucent: true,
+      settings: false,
     });
     expect(listener).toHaveBeenCalledTimes(1);
   });
@@ -194,6 +206,7 @@ describe("the embed store", () => {
     expect(store.getSnapshot()).toEqual({
       kind: "embedded",
       translucent: false,
+      settings: false,
     });
   });
 
@@ -210,12 +223,22 @@ describe("the embed store", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
-  it("asks the app to open its settings once greeted", () => {
+  it("asks the app to open its settings once greeted by one that opens them", () => {
     const { store, posted, greet } = embedded();
-    greet();
+    greet({ features: ["settings"] });
 
     store.requestSettings();
 
     expect(posted.at(-1)).toEqual({ type: "manga-tracker:open-settings" });
+  });
+
+  it("asks nothing of an app that did not say it opens its settings", () => {
+    const { store, posted, greet } = embedded();
+    greet();
+    const before = posted.length;
+
+    store.requestSettings();
+
+    expect(posted).toHaveLength(before);
   });
 });
