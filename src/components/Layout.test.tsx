@@ -84,11 +84,21 @@ describe("Layout", () => {
     expect(document.documentElement.dataset.embed).toBeUndefined();
   });
 
+  it("leaves the settings to an app that did not offer to open them", async () => {
+    // Its own gear is the one that works: showing this one too was two gears,
+    // one of them doing nothing.
+    await renderShell();
+
+    act(() => embedStore.greeted({ postMessage: vi.fn() }, false, false));
+
+    expect(screen.queryByRole("button", { name: "Configuración" })).toBeNull();
+  });
+
   it("asks the desktop app for its settings once inside it", async () => {
     const postMessage = vi.fn();
     await renderShell();
 
-    act(() => embedStore.greeted({ postMessage }, false));
+    act(() => embedStore.greeted({ postMessage }, false, true));
     fireEvent.click(screen.getByRole("button", { name: "Configuración" }));
 
     expect(postMessage).toHaveBeenCalledWith(
@@ -101,7 +111,7 @@ describe("Layout", () => {
   it("lets a translucent window show through", async () => {
     await renderShell();
 
-    act(() => embedStore.greeted({ postMessage: vi.fn() }, true));
+    act(() => embedStore.greeted({ postMessage: vi.fn() }, true, true));
 
     expect(document.documentElement.dataset.embed).toBe("translucent");
   });

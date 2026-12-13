@@ -35,11 +35,14 @@ export function EmbedSurface() {
 /**
  * The app's settings, from this page's bar: inside the app this bar is the
  * only one, so the button the app used to carry lives here. Rendered only
- * there — in a browser tab there is no app to open them.
+ * there — in a browser tab there is no app to open them — and only for an app
+ * that says it opens them on request.
  */
 export function SettingsButton() {
   const state = useEmbedState();
-  if (state.kind !== "embedded") {
+  // Only when the app said it opens them: an older one keeps its own button,
+  // and this one would post a message it never reads.
+  if (state.kind !== "embedded" || !state.settings) {
     return null;
   }
   return (

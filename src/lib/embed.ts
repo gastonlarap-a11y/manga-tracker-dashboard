@@ -20,7 +20,11 @@
 /**
  * Sent by the embedder once its frame has loaded. Nothing installs before it.
  * `translucent: true` means the window behind this page is the system's own
- * material (macOS vibrancy), so the page lets it show through.
+ * material (macOS vibrancy), so the page lets it show through. `features` is
+ * what the app can do when asked: "settings" means it opens its settings on
+ * OPEN_SETTINGS. An app that sends no list — any release before 0.1.27, and
+ * the development builds older still — keeps a settings button of its own,
+ * so this page shows none: two gears, one of them dead, was the result.
  */
 const HELLO = "manga-tracker:embed-hello";
 
@@ -39,7 +43,12 @@ const OPEN_SETTINGS = "manga-tracker:open-settings";
 
 export type EmbedState =
   | { readonly kind: "standalone" }
-  | { readonly kind: "embedded"; readonly translucent: boolean };
+  | {
+      readonly kind: "embedded";
+      readonly translucent: boolean;
+      /** The app opens its settings when this page asks. */
+      readonly settings: boolean;
+    };
 
 type Parent = Pick<Window, "postMessage">;
 
@@ -54,7 +63,7 @@ export interface EmbedStore {
   /** Asks the app to open its settings. Does nothing outside the app. */
   requestSettings(): void;
   /** The bridge's half: called on each greeting. */
-  greeted(parent: Parent, translucent: boolean): void;
+  greeted(parent: Parent, translucent: boolean, settings: boolean): void;
 }
 
 const STANDALONE: EmbedState = { kind: "standalone" };
@@ -72,16 +81,23 @@ export function createEmbedStore(): EmbedStore {
     },
     getSnapshot: () => state,
     requestSettings() {
+      if (state.kind !== "embedded" || !state.settings) {
+        return;
+      }
       // "*" for the reason given in installClickForwarder; the message says
       // only "open your settings", which no page could misuse.
       parent?.postMessage({ type: OPEN_SETTINGS }, "*");
     },
-    greeted(to, translucent) {
+    greeted(to, translucent, settings) {
       parent = to;
-      if (state.kind === "embedded" && state.translucent === translucent) {
+      if (
+        state.kind === "embedded" &&
+        state.translucent === translucent &&
+        state.settings === settings
+      ) {
         return;
       }
-      state = { kind: "embedded", translucent };
+      state = { kind: "embedded", translucent, settings };
       for (const listener of listeners) {
         listener();
       }
@@ -137,9 +153,14 @@ export function installEmbedLinkBridge(
     if (hello === null) {
       return;
     }
-    store.greeted(target.parent, hello.translucent);
-    // Answered every time: the app greets on each load of its frame.
-    target.parent.postMessage({ type: READY, features: ["settings"] }, "*");
+    store.greeted(target.parent, hello.translucent, hello.settings);
+    // Answered every time: the app greets on each load of its frame. The
+    // button is claimed only when it is shown, so an app that can open its
+    // settings but did not say so (0.1.24 to 0.1.26) shows its own instead.
+    target.parent.postMessage(
+      { type: READY, features: hello.settings ? ["settings"] : [] },
+      "*",
+    );
     if (forwarding) {
       return;
     }
@@ -148,7 +169,9 @@ export function installEmbedLinkBridge(
   });
 }
 
-function helloOf(data: unknown): { translucent: boolean } | null {
+function helloOf(
+  data: unknown,
+): { translucent: boolean; settings: boolean } | null {
   if (
     typeof data !== "object" ||
     data === null ||
@@ -156,9 +179,13 @@ function helloOf(data: unknown): { translucent: boolean } | null {
   ) {
     return null;
   }
-  // Absent on an app older than the field, which is an opaque window.
+  // Casts justified: each field is read as unknown and narrowed right here.
+  const hello = data as { translucent?: unknown; features?: unknown };
   return {
-    translucent: (data as { translucent?: unknown }).translucent === true,
+    // Absent on an app older than the field, which is an opaque window.
+    translucent: hello.translucent === true,
+    settings:
+      Array.isArray(hello.features) && hello.features.includes("settings"),
   };
 }
 
