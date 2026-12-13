@@ -23,7 +23,8 @@
 /* Each block's padding is its own, as every other page's tiles do. */
 .reading-settings,
 .knowledge,
-.site-moves {
+.site-moves,
+.ai-search {
   display: grid;
   align-content: start;
   gap: 18px;
@@ -250,4 +251,43 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Búsqueda con IA: one block per installed agent, model and effort side by
+   side where they fit. */
+.ai-agent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ai-agent > legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.ai-field {
+  display: grid;
+  justify-self: start;
+  gap: 6px;
+}
+
+.ai-model {
+  width: 220px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.ai-model:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }

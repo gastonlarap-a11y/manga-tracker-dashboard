@@ -39,8 +39,10 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   /api/adapters` — a tombstone the sync carries, so it does not come back from another
   machine); the extension picks a change up within minutes, at once when its popup opens.
   It also lists the sites read on and records which one moved to another domain
-  (`/api/site-moves`). Its tiles carry their own padding (`.reading-settings`, `.knowledge`,
-  `.site-moves`), as every page's
+  (`/api/site-moves`), and which installed AI agent looks a broken link up, with which model
+  and effort (`/api/link-resolver/settings`; empty is the agent's own configuration).
+  Its tiles carry their own padding (`.reading-settings`, `.knowledge`,
+  `.site-moves`, `.ai-search`), as every page's
   tiles do — `.tile` has none. A new route is also a path the API's SPA fallback has to list
   (`src/index.ts` in manga-tracker-api)
 - `src/lib/embed.ts` — the bridge for when the desktop app shows this page in a frame:

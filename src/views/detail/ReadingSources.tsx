@@ -14,13 +14,9 @@ import type {
   ResolveOutcomeDto,
   ResolveScope,
 } from "../../api/types";
+import { AGENT_LABELS } from "../../components/agentNames";
 import { formatDate, relativeDate } from "../../lib/dates";
 import { refreshLibraryAtom } from "../../state/atoms";
-
-const AGENT_LABELS: Record<AgentName, string> = {
-  claude: "Claude Code",
-  codex: "Codex",
-};
 
 function hostOf(url: string): string | null {
   try {
@@ -276,6 +272,10 @@ function LinkSearch({
       const agents = result.ok
         ? result.data.agents.map((found) => found.name)
         : [];
+      // The agent chosen on the Extensión page, the first one otherwise.
+      if (result.ok && result.data.preferred !== null) {
+        setAgent(result.data.preferred);
+      }
       setState(
         agents.length === 0 ? { kind: "no-agents" } : { kind: "ready", agents },
       );

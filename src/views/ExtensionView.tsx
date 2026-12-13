@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import type { CalibrationDto, ExtensionSettingsDto } from "../api/types";
 import { extensionKnowledgeAtom, extensionSettingsAtom } from "../state/atoms";
+import { AiSearchTile } from "./extension/AiSearchTile";
 import { SiteMovesTile } from "./extension/SiteMovesTile";
 
 // Theme ids as the backend names them, as a person would read them.
@@ -32,7 +33,8 @@ export function ExtensionView() {
         <p className="lede">
           Cómo reconoce la extensión del navegador lo que leés. Lo que cambies
           acá le llega sola en unos minutos, y al instante la próxima vez que
-          abras su ventanita.
+          abras su ventanita. Más abajo, los sitios donde leés y la búsqueda con
+          IA de un enlace que dejó de funcionar.
         </p>
       </header>
       {/* Two columns where there is room for them, the settings first:
@@ -58,6 +60,13 @@ export function ExtensionView() {
           }
         >
           <SiteMovesTile />
+        </Suspense>
+        <Suspense
+          fallback={
+            <div className="tile skeleton skeleton-block" aria-hidden="true" />
+          }
+        >
+          <AiSearchTile />
         </Suspense>
       </div>
     </section>

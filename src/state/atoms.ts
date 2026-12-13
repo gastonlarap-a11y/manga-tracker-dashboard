@@ -9,6 +9,8 @@ import {
   getExtensionSettings,
   getLibraryPage,
   getLibrarySummary,
+  getLinkAgents,
+  getLinkResolverSettings,
   getSiteMoves,
   getSiteRules,
   getSyncStatus,
@@ -164,3 +166,15 @@ export const extensionKnowledgeAtom = atomWithRefresh(async () => {
 
 /** The sites read on, the moves decided and the ones that look like moves. */
 export const siteMovesAtom = atomWithRefresh(async () => getSiteMoves());
+
+/**
+ * The AI agents installed where the API runs, and which one looks a broken
+ * link up first, with which model and effort.
+ */
+export const aiSearchAtom = atomWithRefresh(async () => {
+  const [agents, settings] = await Promise.all([
+    getLinkAgents(),
+    getLinkResolverSettings(),
+  ]);
+  return { agents, settings };
+});

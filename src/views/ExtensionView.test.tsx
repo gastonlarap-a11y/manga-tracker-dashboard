@@ -34,6 +34,18 @@ function serve(settings: ExtensionSettingsDto = OFF): void {
         jsonResponse({ sites: [], decisions: [], suggestions: [] }),
       );
     }
+    if (path === "/api/link-resolver/agents") {
+      return Promise.resolve(jsonResponse({ agents: [], preferred: null }));
+    }
+    if (path === "/api/link-resolver/settings") {
+      return Promise.resolve(
+        jsonResponse({
+          agent: null,
+          claude: { model: null, effort: null },
+          codex: { model: null, effort: null },
+        }),
+      );
+    }
     if (path === "/api/adapters") {
       return Promise.resolve(
         jsonResponse(

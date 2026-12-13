@@ -46,13 +46,17 @@ let searches: unknown[] = [];
 function answer(
   agents: string[],
   outcome: ResolveOutcomeDto | { error: string; status: number },
+  preferred: string | null = null,
 ) {
   fetchMock.mockImplementation(
     (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/link-resolver/agents") {
         return Promise.resolve(
-          jsonResponse({ agents: agents.map((name) => ({ name })) }),
+          jsonResponse({
+            agents: agents.map((name) => ({ name })),
+            preferred,
+          }),
         );
       }
       if (url === "/api/mangas/m1/resolve-link") {
@@ -157,6 +161,27 @@ describe("ReadingSources", () => {
       fireEvent.click(screen.getByRole("button", { name: "Usar este enlace" })),
     );
     await waitFor(() => expect(puts).toEqual([{ resumeUrl: CURRENT }]));
+  });
+
+  it("starts with the agent chosen on the Extensión page", async () => {
+    answer(
+      ["claude", "codex"],
+      { status: "not-found", note: "No está." },
+      "codex",
+    );
+    await renderWithProviders(<ReadingSources history={history} />);
+
+    await actAsync(() =>
+      fireEvent.click(screen.getByRole("button", { name: /Buscar con IA/ })),
+    );
+    const picker = await screen.findByLabelText("Agente");
+    expect((picker as HTMLSelectElement).value).toBe("codex");
+    await actAsync(() =>
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" })),
+    );
+
+    await screen.findByText(/No está/);
+    expect(searches).toEqual([{ agent: "codex", scope: "same-site" }]);
   });
 
   it("shows a page the agent proposed that does not open, without offering it", async () => {
