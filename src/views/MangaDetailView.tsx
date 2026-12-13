@@ -10,7 +10,14 @@ import {
   Unlink,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useOptimistic,
+  useState,
+  useTransition,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
   deleteManga,
@@ -28,17 +35,20 @@ import type {
   MangaStatus,
 } from "../api/types";
 import { AmbientCover, CoverImage } from "../components/CoverImage";
+import { coverMorphAtom, MorphTarget } from "../components/coverTransition";
 import { RenameForm } from "../components/RenameForm";
 import { DetailSkeleton } from "../components/Skeleton";
 import { STATUS_NAMES, STATUSES } from "../components/statusNames";
 import { formatDate, relativeDate } from "../lib/dates";
 import {
   continueReadingAtom,
+  libraryRevisionAtom,
   refreshLibraryAtom,
   SEARCH_PAUSE_MS,
 } from "../state/atoms";
 import { followUpPages, libraryPagesAtom } from "../state/libraryPages";
 import { ReadingHistory } from "./detail/ReadingHistory";
+import { ReadingSources } from "./detail/ReadingSources";
 
 type HistoryState =
   | { kind: "loading" }
@@ -80,34 +90,53 @@ export function MangaDetailView() {
   const [state, setState] = useState<HistoryState>({ kind: "loading" });
   const known = useKnownEntry(id);
   const refreshLibrary = useSetAtom(refreshLibraryAtom);
-  // Bumped after a merge or an unmerge: the whole history changes shape, so it
-  // is refetched rather than patched in place.
-  const [reloads, setReloads] = useState(0);
+  // Bumped by every change to the library — a chapter read in another tab
+  // (LiveRefresh), a merge, an edit here — so the page on screen follows it
+  // like the grid does, instead of showing the history it opened with.
+  const revision = useAtomValue(libraryRevisionAtom);
+  const releaseCoverName = useSetAtom(coverMorphAtom);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `reloads` is a refetch trigger, not a value the effect reads — a merge changes the shape of the whole history.
+  // The clicked cover's name is the morph's start; once this page is open it
+  // is taken back, so the hidden library never holds a second one.
+  useEffect(() => {
+    releaseCoverName(null);
+  }, [releaseCoverName]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` is a refetch trigger, not a value the effect reads.
   useEffect(() => {
     if (!id) {
       return;
     }
     let cancelled = false;
-    setState({ kind: "loading" });
+    // The skeleton is for opening a manga. A refetch of the one on screen
+    // keeps it there until the new history arrives, and keeps it too if that
+    // refetch fails: what was shown is still the last thing known.
+    const isShown = (previous: HistoryState): boolean =>
+      previous.kind === "loaded" && previous.history.manga.id === id;
+    setState((previous) =>
+      isShown(previous) ? previous : { kind: "loading" },
+    );
     void getMangaHistory(id).then((result) => {
       if (cancelled) {
         return;
       }
-      setState(
-        result.ok
-          ? { kind: "loaded", history: result.data }
-          : { kind: "error", error: result.error },
-      );
+      setState((previous) => {
+        if (result.ok) {
+          return { kind: "loaded", history: result.data };
+        }
+        return isShown(previous)
+          ? previous
+          : { kind: "error", error: result.error };
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [id, reloads]);
+  }, [id, revision]);
 
+  // A merge or an unmerge changes the shape of the whole history: the new
+  // revision refetches it rather than patching it in place.
   function reloadEverything(): void {
-    setReloads((count) => count + 1);
     refreshLibrary();
   }
 
@@ -135,8 +164,9 @@ export function MangaDetailView() {
     );
   }
 
-  const { manga, aliases, events } = state.history;
-  const lastUrl = events[0]?.sourceUrl ?? null;
+  const { manga, aliases, events, resume } = state.history;
+  // The latest reading's link, or one set by hand when that one broke.
+  const lastUrl = resume?.url ?? null;
 
   return (
     <article className="detail">
@@ -150,14 +180,16 @@ export function MangaDetailView() {
       <BackLink />
       <div className="detail-layout">
         <aside className="detail-side">
-          <CoverImage
-            mangaId={manga.id}
-            name={manga.canonicalName}
-            coverUrl={manga.coverUrl}
-            coverVersion={manga.coverVersion}
-            className="detail-cover"
-            priority
-          />
+          <MorphTarget>
+            <CoverImage
+              mangaId={manga.id}
+              name={manga.canonicalName}
+              coverUrl={manga.coverUrl}
+              coverVersion={manga.coverVersion}
+              className="detail-cover"
+              priority
+            />
+          </MorphTarget>
           {lastUrl && (
             <a
               className="button primary block"
@@ -190,6 +222,7 @@ export function MangaDetailView() {
               onChanged={reloadEverything}
             />
           </header>
+          <ReadingSources history={state.history} />
           <ReadingHistory events={events} />
           <footer className="detail-footer">
             <DangerZone mangaId={manga.id} name={manga.canonicalName} />
@@ -486,6 +519,11 @@ function MergePicker({
   );
 }
 
+/**
+ * The pill moves at once and goes back if the API refuses: the server answers
+ * in milliseconds, but a click that waits for it reads as a click that missed.
+ * One save at a time, so two quick clicks cannot land in the wrong order.
+ */
 function StatusPicker({
   manga,
   onUpdated,
@@ -493,22 +531,27 @@ function StatusPicker({
   manga: MangaDto;
   onUpdated: (manga: MangaDto) => void;
 }) {
-  const [saving, setSaving] = useState(false);
+  const [shown, showStatus] = useOptimistic(manga.status);
+  const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  async function setStatus(status: MangaStatus): Promise<void> {
-    if (status === manga.status) {
+  function choose(status: MangaStatus): void {
+    if (status === shown) {
       return;
     }
-    setSaving(true);
-    setError(null);
-    const result = await updateManga(manga.id, { status });
-    setSaving(false);
-    if (result.ok) {
-      onUpdated(result.data);
-    } else {
-      setError(result.error);
-    }
+    startSaving(async () => {
+      showStatus(status);
+      setError(null);
+      const result = await updateManga(manga.id, { status });
+      // After an await the Action's transition is over: these go in a new one.
+      startTransition(() => {
+        if (result.ok) {
+          onUpdated(result.data);
+        } else {
+          setError(result.error);
+        }
+      });
+    });
   }
 
   return (
@@ -519,15 +562,15 @@ function StatusPicker({
             key={status}
             type="button"
             disabled={saving}
-            aria-pressed={manga.status === status}
-            className={manga.status === status ? "active" : ""}
-            onClick={() => void setStatus(status)}
+            aria-pressed={shown === status}
+            className={shown === status ? "active" : ""}
+            onClick={() => choose(status)}
           >
             {STATUS_NAMES[status].one}
           </button>
         ))}
       </div>
-      {error && (
+      {error !== null && (
         <span className="error" role="alert">
           {error}
         </span>
@@ -536,6 +579,7 @@ function StatusPicker({
   );
 }
 
+/** Optimistic like the status: a chip appears or goes at once. */
 function TagsEditor({
   manga,
   onUpdated,
@@ -544,33 +588,37 @@ function TagsEditor({
   onUpdated: (manga: MangaDto) => void;
 }) {
   const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [shown, showTags] = useOptimistic(manga.tags);
+  const [saving, startSaving] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  async function saveTags(tags: string[]): Promise<void> {
-    setSaving(true);
-    setError(null);
-    const result = await updateManga(manga.id, { tags });
-    setSaving(false);
-    if (result.ok) {
-      onUpdated(result.data);
-    } else {
-      setError(result.error);
-    }
+  function saveTags(tags: string[]): void {
+    startSaving(async () => {
+      showTags(tags);
+      setError(null);
+      const result = await updateManga(manga.id, { tags });
+      startTransition(() => {
+        if (result.ok) {
+          onUpdated(result.data);
+        } else {
+          setError(result.error);
+        }
+      });
+    });
   }
 
   function addTag(): void {
     const tag = draft.trim().toLowerCase();
     setDraft("");
-    if (tag.length === 0 || manga.tags.includes(tag)) {
+    if (tag.length === 0 || shown.includes(tag)) {
       return;
     }
-    void saveTags([...manga.tags, tag]);
+    saveTags([...shown, tag]);
   }
 
   return (
     <div className="tags-editor">
-      {manga.tags.map((tag) => (
+      {shown.map((tag) => (
         <span key={tag} className="chip">
           {tag}
           <button
@@ -579,7 +627,7 @@ function TagsEditor({
             aria-label={`Quitar ${tag}`}
             disabled={saving}
             onClick={() =>
-              void saveTags(manga.tags.filter((existing) => existing !== tag))
+              saveTags(shown.filter((existing) => existing !== tag))
             }
           >
             <X aria-hidden="true" />
@@ -601,7 +649,7 @@ function TagsEditor({
           onChange={(event) => setDraft(event.target.value)}
         />
       </form>
-      {error && (
+      {error !== null && (
         <span className="error" role="alert">
           {error}
         </span>
@@ -610,15 +658,10 @@ function TagsEditor({
   );
 }
 
-type CoverEditorState =
-  | { kind: "idle" }
-  | { kind: "editing"; value: string }
-  | { kind: "saving" }
-  | { kind: "error"; error: string; value: string };
-
 // Manual cover: sites like olympus only expose their logo as og:image, so
 // the user can paste the real cover URL (from the site's manga page) here.
 // The backend never overwrites a stored cover automatically (first wins).
+// Each mode is its own component, so an error from one is gone in the other.
 function CoverEditor({
   manga,
   onUpdated,
@@ -626,56 +669,116 @@ function CoverEditor({
   manga: MangaDto;
   onUpdated: (manga: MangaDto) => void;
 }) {
-  const [state, setState] = useState<CoverEditorState>({ kind: "idle" });
+  const [mode, setMode] = useState<"idle" | "editing">("idle");
 
-  async function save(coverUrl: string | null): Promise<void> {
-    setState({ kind: "saving" });
-    const result = await updateManga(manga.id, { coverUrl });
-    if (result.ok) {
-      setState({ kind: "idle" });
-      onUpdated(result.data);
-    } else {
-      setState({ kind: "error", error: result.error, value: coverUrl ?? "" });
-    }
+  if (mode === "idle") {
+    return (
+      <CoverButtons
+        manga={manga}
+        onEdit={() => setMode("editing")}
+        onUpdated={onUpdated}
+      />
+    );
+  }
+  return (
+    <CoverUrlForm
+      mangaId={manga.id}
+      onClose={() => setMode("idle")}
+      onUpdated={onUpdated}
+    />
+  );
+}
+
+function CoverButtons({
+  manga,
+  onEdit,
+  onUpdated,
+}: {
+  manga: MangaDto;
+  onEdit: () => void;
+  onUpdated: (manga: MangaDto) => void;
+}) {
+  const [saving, startSaving] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function removeCover(): void {
+    startSaving(async () => {
+      setError(null);
+      const result = await updateManga(manga.id, { coverUrl: null });
+      startTransition(() => {
+        if (result.ok) {
+          onUpdated(result.data);
+        } else {
+          setError(result.error);
+        }
+      });
+    });
   }
 
-  if (state.kind === "idle" || state.kind === "saving") {
-    return (
-      <div className="cover-editor">
+  return (
+    <div className="cover-editor">
+      <button
+        type="button"
+        className="ghost small"
+        disabled={saving}
+        onClick={onEdit}
+      >
+        <ImagePlus aria-hidden="true" />
+        Cambiar imagen…
+      </button>
+      {manga.coverUrl && (
         <button
           type="button"
           className="ghost small"
-          disabled={state.kind === "saving"}
-          onClick={() => setState({ kind: "editing", value: "" })}
+          disabled={saving}
+          onClick={removeCover}
         >
-          <ImagePlus aria-hidden="true" />
-          Cambiar imagen…
+          <ImageOff aria-hidden="true" />
+          Quitar imagen
         </button>
-        {manga.coverUrl && (
-          <button
-            type="button"
-            className="ghost small"
-            disabled={state.kind === "saving"}
-            onClick={() => void save(null)}
-          >
-            <ImageOff aria-hidden="true" />
-            Quitar imagen
-          </button>
-        )}
-      </div>
-    );
-  }
+      )}
+      {error !== null && (
+        <span className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
 
-  const value = state.value;
+/** Controlled, like the rename: a refused URL stays in the field to fix. */
+function CoverUrlForm({
+  mangaId,
+  onClose,
+  onUpdated,
+}: {
+  mangaId: string;
+  onClose: () => void;
+  onUpdated: (manga: MangaDto) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, save, saving] = useActionState(
+    async (_previous: string | null, coverUrl: string) => {
+      const result = await updateManga(mangaId, { coverUrl });
+      if (!result.ok) {
+        return result.error;
+      }
+      startTransition(() => {
+        onClose();
+        onUpdated(result.data);
+      });
+      return null;
+    },
+    null,
+  );
 
   return (
     <div className="cover-editor">
       <form
-        onSubmit={(event) => {
-          event.preventDefault();
+        action={() => {
           const trimmed = value.trim();
           if (trimmed.length > 0) {
-            void save(trimmed);
+            save(trimmed);
           }
         }}
       >
@@ -683,26 +786,26 @@ function CoverEditor({
           aria-label="URL de la imagen"
           placeholder="https://…/portada.jpg"
           value={value}
-          onChange={(event) =>
-            setState({ kind: "editing", value: event.target.value })
-          }
+          disabled={saving}
+          onChange={(event) => setValue(event.target.value)}
         />
         <div className="row">
-          <button type="submit" className="primary small">
+          <button type="submit" className="primary small" disabled={saving}>
             Guardar
           </button>
           <button
             type="button"
             className="ghost small"
-            onClick={() => setState({ kind: "idle" })}
+            disabled={saving}
+            onClick={onClose}
           >
             Cancelar
           </button>
         </div>
       </form>
-      {state.kind === "error" && (
+      {error !== null && !saving && (
         <span className="error" role="alert">
-          {state.error}
+          {error}
         </span>
       )}
     </div>

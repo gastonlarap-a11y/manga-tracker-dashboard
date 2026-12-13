@@ -7,6 +7,7 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
 `../manga-tracker-extension`.
 
 ## Layout
+
 - `src/api/` — backend contract: `types.ts` (hand-duplicated DTOs) + `client.ts`
   (`ApiResult<T>` fetch wrapper; relative paths, same-origin)
 - `src/state/atoms.ts` — Jotai: the grid's query (sort, status tab, search, site, period,
@@ -21,20 +22,25 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   request always wins — per list, so the grid and the follow-up list never discard each
   other's answers. Two instances: the grid's and `followUpPages`
 - `src/App.tsx` — a **data router** (`createBrowserRouter`, `RouterProvider` from
-  `react-router/dom`): `viewTransition` links and `<ScrollRestoration>` exist only there.
+  `react-router/dom`): `<ScrollRestoration>` exists only there, and its navigations run in
+  a React transition, which the cover morph needs.
   The library is passed to `Layout`, which keeps it alive (see Rules); its route is empty
 - `src/views/` — one component per route (`/`, `/manga/:id`, `/follow-up`, `/duplicates`,
   `/extension`) with colocated `*.test.tsx`, and their parts beside them: `views/library/`
   (the overview bento — continue reading, activity, stats — the floating toolbar and the 2:3
-  cover grid), `views/detail/` (the history grouped by day), `views/follow-up/` (the unread
-  windows). `/follow-up` (Seguimiento) lists the series in Leyendo not read for the window,
+  cover grid), `views/detail/` (the history grouped by day, and "Dónde leerla": the latest
+  chapter on every site, the link to resume at fixed by hand or looked up by an AI agent —
+  see Rules), `views/follow-up/` (the unread windows), `views/extension/` (the sites read
+  on and their moves). `/follow-up` (Seguimiento) lists the series in Leyendo not read for the window,
   the most forgotten first (`sort=oldest&before=`), and the ones En pausa, the most recently
   read first, each settled in one click. `/extension` edits when the browser
   extension counts a chapter as read ("lectura real", `PUT /api/extension-settings`), lists
   what it recognises without a calibration, and removes a calibration (`GET`/`DELETE
   /api/adapters` — a tombstone the sync carries, so it does not come back from another
   machine); the extension picks a change up within minutes, at once when its popup opens.
-  Its tiles carry their own padding (`.reading-settings`, `.knowledge`), as every page's
+  It also lists the sites read on and records which one moved to another domain
+  (`/api/site-moves`). Its tiles carry their own padding (`.reading-settings`, `.knowledge`,
+  `.site-moves`), as every page's
   tiles do — `.tile` has none. A new route is also a path the API's SPA fallback has to list
   (`src/index.ts` in manga-tracker-api)
 - `src/lib/embed.ts` — the bridge for when the desktop app shows this page in a frame:
@@ -51,7 +57,7 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   tab becoming visible; owns `liveStatusAtom`), `ConnectionBadge` (shows the real
   stream state, no polling), `CoverImage` (cover with deterministic gradient
   fallback, and `AmbientCover`, the same cover blurred into a backdrop), `RenameForm`,
-  `Skeleton`, `EmbedChrome`, `coverTransition` (names the clicked cover for the morph),
+  `Skeleton`, `EmbedChrome`, `coverTransition` (the cover morph: `<ViewTransition>` on the clicked cover and the page's),
   `statusNames` (every status's name, singular and plural, as one `Record<MangaStatus, …>`:
   the next status is a type error there instead of a tab, a pill or a choice left out)
 - `src/styles/` — `tokens.css` (every colour, radius and duration, both themes) and one
@@ -64,13 +70,18 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   ordered, paged) over cards in memory
 
 ## Commands
+
 - Dev: `bun run dev` (vite :5173, proxies `/api`+`/health` → :5150)
 - Build: `bun run build` · Deploy: `bun run deploy` (build + copy to API `public/`)
 - Test: `bun run test` (vitest, not `bun test`) · Single: `bunx vitest run <file>`. Vitest runs
   on **Node ≥ 22.12** (Vitest 5 and Jotai 3 require it; CI pins Node 24), not on Bun
-- Lint: `bun run lint` · Format: `bun run format` · Typecheck: `bun run typecheck`
+- Lint: `bun run lint` · Format: `bun run format` · Typecheck: `bun run typecheck`.
+  Biome formats Markdown too (since 2.6): `format` also rewrites `AGENTS.md` and the skills.
+  Keep `markdown.parser.frontmatter` on in `biome.json`: without it Biome reads the `---`
+  of a skill's or rule's frontmatter as a horizontal rule and mangles the YAML
 
 ## Rules
+
 - **Contract duplication**: `src/api/types.ts` mirrors the API's Zod schemas by hand.
   A contract change in `manga-tracker-api` updates this file in the same commit.
 - All fetching goes through `src/api/client.ts` (`ApiResult<T>`, never throws); UI paths
@@ -95,7 +106,18 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   back to its Suspense fallback: the whole grid unmounted, every cover reloaded and every
   card replayed its entrance, once per chapter read in another tab. Inside one, React keeps
   what is on screen until the new data is there (Jotai notifies from the setter, so the
-  re-render belongs to the transition). Only a first load shows a skeleton.
+  re-render belongs to the transition). Only a first load shows a skeleton. The open manga
+  page follows `libraryRevisionAtom` too: a new revision re-reads its history and keeps the
+  page on screen meanwhile (and when that read fails).
+- **Edits in the manga page are Actions.** Status and tags move at once (`useOptimistic`
+  inside a `useTransition`) and go back with the error if the API refuses; the rename and
+  cover-URL forms use `useActionState` and stay controlled, because a form Action resets
+  uncontrolled fields — a refused name would be lost. After an `await`, what the Action sets
+  goes in a new `startTransition`. An editing form is its own component, mounted only while
+  editing, so an earlier error is gone when it opens again.
+- **React Compiler memoises every component** (`vite.config.ts`, measured before it was
+  adopted): components follow the Rules of React, and `@babel/core` stays on 7. What that
+  asks of a component is in `.claude/rules/react-compiler.md`.
 - **The browser never holds the whole library.** It used to: every visit fetched every card,
   and search, tabs, tags and order ran in memory — fine at a hundred, megabytes and a frozen
   tab at ten thousand. The grid reads `GET /api/library/page` a page at a time (keyset
@@ -113,8 +135,21 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
   back from Duplicados or a manga used to rebuild it — every page fetched again, every cover
   decoded again, a view transition delaying it all. Now it is shown as it was left, and
   `ScrollRestoration` remembers its position by path, so the bar and the back link restore it
-  too, not only the browser's back. `viewTransition` is kept only for the cover morph from a
-  card into its page, never between sections.
+  too, not only the browser's back. A view transition is kept only for the cover morph from a
+  card into its page, never between sections: React's `<ViewTransition>`
+  (`components/coverTransition.tsx`; React Router's `viewTransition` prop is deprecated and
+  unused). A name must be unique among everything mounted and the hidden library stays
+  mounted, so only the clicked cover is named, on click, and the manga page takes the name
+  back once open. Hiding the library is an exit for React, which is what pairs the two covers;
+  measured in Chrome: one `manga-cover` group plus root, no other snapshot, morphing back too.
+- **A link that stopped working is fixed for every site, never with a site-specific rule.**
+  Sites move domains (sometimes the old one redirects, sometimes it dies), restamp their URLs
+  or close. The API keeps the layers: a site move rewrites the host of every link read there
+  (confirmed by hand, suggested from the history); a link set by hand (`resumeUrl`) wins until
+  the next chapter read; the manga page lists every site the series was read on; and an AI
+  agent installed on the API's machine (Claude Code, Codex) can be asked where the chapter is
+  now — on request only, with the user's plan quota, and nothing is saved until "Usar este
+  enlace". All of it is local to the machine, never synced.
 - **Glass is the navigation layer, never the content** (Apple's own rule for Liquid Glass):
   the bar, the floating toolbar, pills over covers. Tiles, cards and the history are solid
   surfaces, and glass never stacks on glass.
@@ -125,10 +160,16 @@ Sibling repos: `../manga-tracker-api` (its PLAN.md is the shared roadmap) and
 - **New CSS is an enhancement, never a requirement.** Scroll-driven animations, container
   queries and view transitions are used where they exist, and the page is complete without
   them; reduced motion collapses the duration tokens and switches keyframes off where they
-  are defined (no `!important`).
+  are defined (no `!important`). The same goes for the customizable `<select>`
+  (`appearance: base-select`), `::details-content` and `field-sizing`, each behind
+  `@supports`; check WebKit's version too, since the desktop app shows this page in WKWebView.
+- The library's search is focused with ⌘K / Ctrl+K (`aria-keyshortcuts`, and shown in the
+  field). Not a single key such as "/": WCAG 2.1.4 asks a one-character shortcut to be
+  switchable off.
 - UI strings are Spanish; code, identifiers and comments are English.
 
 ## Engineering standards
+
 - Every feature ships with its tests. Run `bun run lint` + `bun run typecheck` +
   `bun run test` before declaring work done; report real results.
 - No speculative abstractions; this is a small read-mostly UI.

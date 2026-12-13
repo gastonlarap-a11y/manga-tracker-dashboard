@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { Link } from "react-router";
 import type { LibraryEntryDto } from "../../api/types";
 import { CoverImage } from "../../components/CoverImage";
-import { markCoverForTransition } from "../../components/coverTransition";
+import { MorphSource, useMarkCover } from "../../components/coverTransition";
 import { GridSkeleton } from "../../components/Skeleton";
 import { STATUS_NAMES } from "../../components/statusNames";
 import { relativeDate } from "../../lib/dates";
@@ -241,8 +241,10 @@ function MangaCard({
   entry: LibraryEntryDto;
   showStatus: boolean;
 }) {
+  const markCover = useMarkCover();
+  const morphKey = `grid:${entry.id}`;
   return (
-    <li className="card" data-cover-root>
+    <li className="card">
       <div className="card-media">
         {/* The same destination as the title below, which carries the name.
             Out of the tab order and the accessibility tree, so each card is
@@ -253,15 +255,16 @@ function MangaCard({
           className="card-cover"
           aria-hidden="true"
           tabIndex={-1}
-          viewTransition
-          onClick={markCoverForTransition}
+          onClick={(event) => markCover(event, morphKey)}
         >
-          <CoverImage
-            mangaId={entry.id}
-            name={entry.canonicalName}
-            coverUrl={entry.coverUrl}
-            coverVersion={entry.coverVersion}
-          />
+          <MorphSource morphKey={morphKey}>
+            <CoverImage
+              mangaId={entry.id}
+              name={entry.canonicalName}
+              coverUrl={entry.coverUrl}
+              coverVersion={entry.coverVersion}
+            />
+          </MorphSource>
         </Link>
         {entry.reachedChapter && (
           <span className="pill on-cover card-chapter">
@@ -290,8 +293,7 @@ function MangaCard({
         <Link
           to={`/manga/${entry.id}`}
           className="card-title"
-          viewTransition
-          onClick={markCoverForTransition}
+          onClick={(event) => markCover(event, morphKey)}
         >
           {entry.canonicalName}
         </Link>

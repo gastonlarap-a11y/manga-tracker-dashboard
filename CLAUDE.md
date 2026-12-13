@@ -1,6 +1,7 @@
 @AGENTS.md
 
 ## Config maintenance
+
 - After ANY task that changed structure, commands or conventions: check that this file —
   and AGENTS.md if present — still matches reality; propose the exact edit in the same
   session.

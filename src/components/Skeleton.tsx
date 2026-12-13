@@ -1,5 +1,6 @@
 import type { LibraryEntryDto } from "../api/types";
 import { CoverImage } from "./CoverImage";
+import { MorphTarget } from "./coverTransition";
 
 /**
  * Placeholders shaped like what is about to appear, so the page does not jump
@@ -62,14 +63,16 @@ export function DetailSkeleton({ entry }: { entry?: LibraryEntryDto }) {
       <span className="visually-hidden">Cargando historial…</span>
       <div className="detail-side" aria-hidden="true">
         {entry ? (
-          <CoverImage
-            mangaId={entry.id}
-            name={entry.canonicalName}
-            coverUrl={entry.coverUrl}
-            coverVersion={entry.coverVersion}
-            className="detail-cover"
-            priority
-          />
+          <MorphTarget>
+            <CoverImage
+              mangaId={entry.id}
+              name={entry.canonicalName}
+              coverUrl={entry.coverUrl}
+              coverVersion={entry.coverVersion}
+              className="detail-cover"
+              priority
+            />
+          </MorphTarget>
         ) : (
           <div className="detail-cover skeleton" />
         )}

@@ -8,10 +8,11 @@ import { LibraryView } from "./views/LibraryView";
 import { MangaDetailView } from "./views/MangaDetailView";
 
 /**
- * A data router, not <BrowserRouter>: `viewTransition` on a link — what morphs
- * a cover from the grid into its page — and `<ScrollRestoration>` exist only in
- * this mode. RouterProvider comes from react-router/dom because that is the one
- * that provides the view-transition context.
+ * A data router, not <BrowserRouter>: `<ScrollRestoration>` exists only in this
+ * mode. Its navigations run inside a React transition, which is what lets
+ * React's `<ViewTransition>` morph a cover from the grid into its page
+ * (components/coverTransition.tsx) — react-router's own `viewTransition` link
+ * prop, deprecated in 8.5, is no longer used.
  */
 const router = createBrowserRouter([
   {

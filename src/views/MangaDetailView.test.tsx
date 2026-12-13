@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useSetAtom } from "jotai";
 import { Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryEntryDto, MangaHistoryDto } from "../api/types";
+import { refreshLibraryAtom } from "../state/atoms";
 import {
   actAsync,
   jsonResponse,
@@ -37,7 +39,39 @@ const history: MangaHistoryDto = {
       alsoReadOn: [],
     },
   ],
+  resume: {
+    url: "https://olympusxyz.com/capitulo/130729/",
+    setByHand: false,
+  },
+  sources: [
+    {
+      domain: "olympusxyz.com",
+      url: "https://olympusxyz.com/capitulo/130729/",
+      chapterLabel: "Cap. 122",
+      chapterNumber: 122,
+      readAt: "2026-07-15T10:00:00.000Z",
+    },
+  ],
 };
+
+/** The tag field's form: a browser submits the form, never the input. */
+function tagForm(): HTMLFormElement {
+  const form = screen.getByLabelText("Nuevo tag").closest("form");
+  if (!form) {
+    throw new Error("the tag field is not in a form");
+  }
+  return form;
+}
+
+/** What LiveRefresh does when the API publishes a change. */
+function RefreshLibrary() {
+  const refresh = useSetAtom(refreshLibraryAtom);
+  return (
+    <button type="button" onClick={() => refresh()}>
+      refrescar
+    </button>
+  );
+}
 
 function renderDetail() {
   return renderWithProviders(
@@ -54,16 +88,20 @@ let lastPutBody: unknown = null;
 beforeEach(() => {
   fetchMock.mockReset();
   lastPutBody = null;
+  // What the API holds: an edit is still there when the page reads the
+  // history again, which it does after every change to the library.
+  let stored = manga;
   fetchMock.mockImplementation(
     (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/mangas/m1/history") {
-        return Promise.resolve(jsonResponse(history));
+        return Promise.resolve(jsonResponse({ ...history, manga: stored }));
       }
       if (url === "/api/mangas/m1" && init?.method === "PUT") {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         lastPutBody = body;
-        return Promise.resolve(jsonResponse({ ...manga, ...body }));
+        stored = { ...stored, ...body };
+        return Promise.resolve(jsonResponse(stored));
       }
       if (url === "/api/mangas/m1" && init?.method === "DELETE") {
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -202,7 +240,7 @@ describe("MangaDetailView", () => {
       target: { value: "Reencarnación" },
     });
     await actAsync(() => {
-      fireEvent.submit(screen.getByLabelText("Nuevo tag"));
+      fireEvent.submit(tagForm());
     });
     expect(lastPutBody).toEqual({ tags: ["accion", "reencarnación"] });
 
@@ -326,6 +364,176 @@ describe("MangaDetailView", () => {
       region.getByRole("button", {
         name: "Mostrar 100 más · quedan 100 capítulos",
       }),
+    ).toBeDefined();
+  });
+
+  it("follows a chapter read elsewhere without going back to the skeleton", async () => {
+    await renderWithProviders(
+      <>
+        <RefreshLibrary />
+        <Routes>
+          <Route path="/manga/:id" element={<MangaDetailView />} />
+        </Routes>
+      </>,
+      { route: "/manga/m1" },
+    );
+    await screen.findByRole("heading", { name: "El Genio entrenador" });
+
+    const read: MangaHistoryDto = {
+      ...history,
+      events: [
+        {
+          ...history.events[0],
+          id: "e2",
+          chapterLabel: "Cap. 123",
+          chapterNumber: 123,
+          readAt: "2026-07-16T10:00:00.000Z",
+        },
+        ...history.events,
+      ],
+    };
+    let releaseHistory: () => void = () => {};
+    fetchMock.mockImplementation((input: RequestInfo | URL) =>
+      String(input) === "/api/mangas/m1/history"
+        ? new Promise<Response>((resolve) => {
+            releaseHistory = () => resolve(jsonResponse(read));
+          })
+        : Promise.resolve(page([])),
+    );
+
+    await actAsync(() => {
+      fireEvent.click(screen.getByText("refrescar"));
+    });
+    // Still the page, not the skeleton, while the new history is on its way.
+    expect(
+      screen.getByRole("heading", { name: "El Genio entrenador" }),
+    ).toBeDefined();
+
+    await actAsync(() => releaseHistory());
+    const region = within(screen.getByRole("region", { name: "Historial" }));
+    expect(region.getByText("Cap. 123")).toBeDefined();
+  });
+
+  it("keeps the page on screen when a refetch fails", async () => {
+    await renderWithProviders(
+      <>
+        <RefreshLibrary />
+        <Routes>
+          <Route path="/manga/:id" element={<MangaDetailView />} />
+        </Routes>
+      </>,
+      { route: "/manga/m1" },
+    );
+    await screen.findByRole("heading", { name: "El Genio entrenador" });
+
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ error: "offline" }, 503)),
+    );
+    await actAsync(() => {
+      fireEvent.click(screen.getByText("refrescar"));
+    });
+
+    expect(
+      screen.getByRole("heading", { name: "El Genio entrenador" }),
+    ).toBeDefined();
+    expect(screen.queryByText(/offline/)).toBeNull();
+  });
+});
+
+describe("MangaDetailView: edits show before the API answers", () => {
+  /**
+   * Holds every PUT until released, then answers it with `refusal` or, without
+   * one, as the fake API does (which keeps the edit for the next read).
+   */
+  function holdPuts(refusal?: () => Response): () => void {
+    let release: () => void = () => {};
+    const api = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/mangas/m1" && init?.method === "PUT") {
+          return new Promise<Response>((resolve) => {
+            release = () => resolve(refusal ? refusal() : api?.(input, init));
+          });
+        }
+        return api?.(input, init);
+      },
+    );
+    return () => release();
+  }
+
+  it("moves the status pill at once and back when the API refuses", async () => {
+    await renderDetail();
+    await screen.findByRole("heading", { name: "El Genio entrenador" });
+    const release = holdPuts(() =>
+      jsonResponse({ error: "No se pudo guardar" }, 500),
+    );
+
+    await actAsync(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Terminado" }));
+    });
+    expect(
+      screen
+        .getByRole("button", { name: "Terminado" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    await actAsync(() => release());
+    expect(
+      screen
+        .getByRole("button", { name: "Terminado" })
+        .getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(screen.getByRole("alert").textContent).toBe("No se pudo guardar");
+  });
+
+  it("shows a new tag at once, while it is being saved", async () => {
+    await renderDetail();
+    await screen.findByRole("heading", { name: "El Genio entrenador" });
+    const release = holdPuts();
+
+    fireEvent.change(screen.getByLabelText("Nuevo tag"), {
+      target: { value: "Isekai" },
+    });
+    await actAsync(() => {
+      fireEvent.submit(tagForm());
+    });
+    expect(screen.getByText("isekai")).toBeDefined();
+    expect(
+      (screen.getByLabelText("Nuevo tag") as HTMLInputElement).disabled,
+    ).toBe(true);
+
+    await actAsync(() => release());
+    expect(screen.getByText("isekai")).toBeDefined();
+    expect(
+      (screen.getByLabelText("Nuevo tag") as HTMLInputElement).disabled,
+    ).toBe(false);
+  });
+
+  it("keeps a refused name in the field, with the reason", async () => {
+    await renderDetail();
+    await screen.findByRole("heading", { name: "El Genio entrenador" });
+    const release = holdPuts(() =>
+      jsonResponse({ error: "Nombre en uso" }, 409),
+    );
+
+    fireEvent.click(screen.getByText("Renombrar"));
+    fireEvent.change(screen.getByLabelText("Nuevo nombre"), {
+      target: { value: "El Genio" },
+    });
+    await actAsync(() => {
+      fireEvent.click(screen.getByText("Guardar"));
+    });
+    expect((screen.getByText("Guardar") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    await actAsync(() => release());
+    expect(screen.getByRole("alert").textContent).toBe("Nombre en uso");
+    expect(
+      (screen.getByLabelText("Nuevo nombre") as HTMLInputElement).value,
+    ).toBe("El Genio");
+    expect(
+      screen.getByRole("heading", { name: "El Genio entrenador" }),
     ).toBeDefined();
   });
 });
