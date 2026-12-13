@@ -41,6 +41,7 @@ const history: MangaHistoryDto = {
 };
 
 let puts: unknown[] = [];
+let searches: unknown[] = [];
 
 function answer(
   agents: string[],
@@ -55,6 +56,7 @@ function answer(
         );
       }
       if (url === "/api/mangas/m1/resolve-link") {
+        searches.push(JSON.parse(String(init?.body)));
         return Promise.resolve(
           "error" in outcome
             ? jsonResponse({ error: outcome.error }, outcome.status)
@@ -73,6 +75,7 @@ function answer(
 beforeEach(() => {
   fetchMock.mockReset();
   puts = [];
+  searches = [];
   answer([], { status: "not-found", note: "" });
 });
 
@@ -176,6 +179,44 @@ describe("ReadingSources", () => {
     expect(await screen.findByText(/la página respondió 404/)).toBeDefined();
     expect(
       screen.queryByRole("button", { name: "Usar este enlace" }),
+    ).toBeNull();
+  });
+
+  it("looks on another site when the one it was read on gave nothing", async () => {
+    answer(["claude"], { status: "not-found", note: "El sitio responde 403." });
+    await renderWithProviders(<ReadingSources history={history} />);
+
+    await actAsync(() =>
+      fireEvent.click(screen.getByRole("button", { name: /Buscar con IA/ })),
+    );
+    await screen.findByText(/Claude Code/);
+    await actAsync(() =>
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" })),
+    );
+    expect(await screen.findByText(/El sitio responde 403/)).toBeDefined();
+
+    answer(["claude"], { error: "timed out", status: 504 });
+    await actAsync(() =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Buscar en otro sitio" }),
+      ),
+    );
+
+    expect(
+      await screen.findByText(/buscó 4 minutos sin encontrar una respuesta/),
+    ).toBeDefined();
+    expect(searches).toEqual([
+      { agent: "claude", scope: "same-site" },
+      { agent: "claude", scope: "any-site" },
+    ]);
+    expect(
+      screen
+        .getByRole("button", { name: "Otro sitio" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    // Already elsewhere: no button to go elsewhere again.
+    expect(
+      screen.queryByRole("button", { name: "Buscar en otro sitio" }),
     ).toBeNull();
   });
 
