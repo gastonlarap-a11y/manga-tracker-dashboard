@@ -234,6 +234,8 @@ const REASONS: Record<string, string> = {
   "the page did not answer": "la página no respondió",
   "too many redirects": "demasiadas redirecciones",
   "not a public https address": "no es una dirección https pública",
+  "it is on the site that stopped working":
+    "está en el sitio que dejó de funcionar",
 };
 
 function reasonText(reason: string): string {
@@ -283,14 +285,33 @@ function LinkSearch({
     };
   }, []);
 
-  async function search(chosen: AgentName, agents: AgentName[]): Promise<void> {
+  async function search(
+    chosen: AgentName,
+    agents: AgentName[],
+    where: ResolveScope,
+  ): Promise<void> {
     setState({ kind: "searching", agents });
-    const result = await resolveLink(mangaId, chosen, scope);
+    const result = await resolveLink(mangaId, chosen, where);
     setState(
       result.ok
         ? { kind: "done", agents, outcome: result.data }
-        : { kind: "error", agents, error: result.error },
+        : {
+            kind: "error",
+            agents,
+            // 504: the agent used all its time. Worth saying so, not its log.
+            error:
+              result.status === 504
+                ? "el agente buscó 4 minutos sin encontrar una respuesta"
+                : result.error,
+          },
     );
+  }
+
+  // When the site it was read on gave nothing, the next place to look is
+  // another one: the site may block readers, or have closed for good.
+  function searchElsewhere(chosen: AgentName, agents: AgentName[]): void {
+    setScope("any-site");
+    void search(chosen, agents, "any-site");
   }
 
   function adoptLink(url: string): void {
@@ -351,7 +372,7 @@ function LinkSearch({
           onSubmit={(event) => {
             event.preventDefault();
             if (chosen !== undefined) {
-              void search(chosen, agents);
+              void search(chosen, agents, scope);
             }
           }}
         >
@@ -405,8 +426,8 @@ function LinkSearch({
       </div>
       <p className="meta">
         Usa {agents.length === 1 && chosen ? AGENT_LABELS[chosen] : "el agente"}{" "}
-        instalado en este equipo, con la cuota de tu plan. Puede tardar un
-        minuto.
+        instalado en este equipo, con la cuota de tu plan. Puede tardar unos
+        minutos.
       </p>
       <div aria-live="polite">
         {state.kind === "error" && (
@@ -417,6 +438,18 @@ function LinkSearch({
         {state.kind === "done" && state.outcome.status === "not-found" && (
           <p className="meta">No lo encontró. {state.outcome.note}</p>
         )}
+        {scope === "same-site" &&
+          chosen !== undefined &&
+          (state.kind === "error" ||
+            (state.kind === "done" && state.outcome.status !== "found")) && (
+            <button
+              type="button"
+              className="ghost small"
+              onClick={() => searchElsewhere(chosen, agents)}
+            >
+              Buscar en otro sitio
+            </button>
+          )}
         {state.kind === "done" && state.outcome.status === "rejected" && (
           <p className="meta">
             Propuso <code>{state.outcome.url}</code>, pero{" "}
